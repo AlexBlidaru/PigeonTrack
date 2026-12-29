@@ -1,43 +1,125 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="ro">
 <head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>PigeonTrack</title>
-<meta name="description" content="Evidenta porumbeilor voiajori: registru, concursuri, pedigree si rapoarte." />
-<meta name="theme-color" content="#1e4e78" />
-<link rel="manifest" href="/manifest.json" />
-<link rel="icon" href="/icons/favicon-32.png" sizes="32x32" />
-<link rel="icon" href="/icons/favicon-16.png" sizes="16x16" />
-<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-<link rel="stylesheet" href="/css/styles.css" />
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CompareIt — Matricea preferințelor</title>
+<meta name="description" content="Compară apartamente: costuri, note ponderate și recomandare cu compromis de maximum 100 €/lună.">
+<link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
-<div class="app-shell">
-  <aside class="sidebar">
-    <div class="sidebar-brand">
-      <img src="/icons/icon-192.png" alt="" />
-      <span>PigeonTrack</span>
-    </div>
-    <ul class="nav-list" id="sidebar-nav"></ul>
-    <div class="sidebar-footer" id="sidebar-user"></div>
-  </aside>
+<header class="app-header">
+  <h1>CompareIt</h1>
+  <p>Matricea preferințelor pentru apartament</p>
+</header>
 
-  <div class="main-area">
-    <div class="topbar">
-      <img src="/icons/icon-192.png" alt="" />
-      <div class="topbar-title" id="topbar-title">PigeonTrack</div>
-    </div>
-    <main class="page" id="page-root">
-      <div class="loading-spinner"></div>
-    </main>
-  </div>
-</div>
+<main>
+  <section id="tab-comparatie" class="tab-panel active">
+    <div id="winner-banner"></div>
+    <div id="compare-wrap"></div>
+  </section>
 
-<nav class="bottom-nav">
-  <ul id="bottom-nav-list"></ul>
+  <section id="tab-financiar" class="tab-panel">
+    <div id="finance-wrap"></div>
+  </section>
+
+  <section id="tab-clasament" class="tab-panel">
+    <div id="ranking-wrap"></div>
+  </section>
+
+  <section id="tab-adauga" class="tab-panel">
+    <form id="apt-form" novalidate>
+      <h2 id="form-title">Adaugă apartament</h2>
+      <input type="hidden" id="f-id">
+
+      <fieldset>
+        <legend>Detalii</legend>
+        <label>Nume / titlu *
+          <input id="f-nume" type="text" placeholder="Ex: Cosmopolis, bloc J2a" autocomplete="off">
+        </label>
+        <label>Poziție
+          <input id="f-pozitie" type="text" placeholder="Ex: spre parc, liniștit" autocomplete="off">
+        </label>
+        <div class="grid2">
+          <label>Mp utili
+            <input id="f-mp" type="number" inputmode="decimal" min="0" step="0.1" placeholder="73">
+          </label>
+          <label>Etaj
+            <input id="f-etaj" type="text" placeholder="Ex: 5/5" autocomplete="off">
+          </label>
+        </div>
+        <div class="grid2">
+          <label>Balcon / terasă
+            <input id="f-balcon" type="text" placeholder="Ex: terasă 12 mp" autocomplete="off">
+          </label>
+          <label>Parcare
+            <select id="f-parcare">
+              <option value="">—</option>
+              <option value="0">Fără</option>
+              <option value="1">1 loc</option>
+              <option value="2">2 locuri</option>
+            </select>
+          </label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Note (1–5)</legend>
+        <div id="notes-fields"></div>
+        <p class="hint">Ponderi: poziție 30% · mp 30% · parcare 20% · balcon/terasă 10% · etaj 10%</p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Financiar (€)</legend>
+        <div class="grid2">
+          <label>Preț total
+            <input id="f-pret" type="number" inputmode="decimal" min="0" step="any">
+          </label>
+          <label>Comision agenție
+            <input id="f-comision" type="number" inputmode="decimal" min="0" step="any">
+          </label>
+          <label>Avans din cont propriu
+            <input id="f-avans-propriu" type="number" inputmode="decimal" min="0" step="any">
+          </label>
+          <label>Avans din credit
+            <input id="f-avans-credit" type="number" inputmode="decimal" min="0" step="any">
+          </label>
+          <label>Valoare credit ipotecar
+            <input id="f-credit" type="number" inputmode="decimal" min="0" step="any">
+          </label>
+          <label>Necesar investiție
+            <input id="f-investitie" type="number" inputmode="decimal" min="0" step="any">
+          </label>
+          <label>Dobândă (%)
+            <input id="f-dobanda" type="number" inputmode="decimal" min="0" step="any">
+          </label>
+          <label>Perioadă rambursare (ani)
+            <input id="f-perioada" type="number" inputmode="numeric" min="0" step="1">
+          </label>
+        </div>
+        <label>Rată lunară estimată, primii 5 ani (€/lună)
+          <input id="f-rata" type="number" inputmode="decimal" min="0" step="any">
+        </label>
+      </fieldset>
+
+      <p id="form-error" class="error" hidden></p>
+      <div class="form-actions">
+        <button type="submit" class="btn primary" id="save-btn">Salvează apartamentul</button>
+        <button type="button" class="btn" id="cancel-edit" hidden>Renunță la editare</button>
+      </div>
+    </form>
+
+    <div id="manage-wrap"></div>
+  </section>
+</main>
+
+<nav class="bottom-nav" aria-label="Secțiuni">
+  <button data-tab="comparatie" class="active">Comparație</button>
+  <button data-tab="financiar">Financiar</button>
+  <button data-tab="clasament">Clasament</button>
+  <button data-tab="adauga">Adaugă</button>
 </nav>
 
-<script type="module" src="/js/app.js"></script>
+<script src="js/app.js"></script>
 </body>
 </html>

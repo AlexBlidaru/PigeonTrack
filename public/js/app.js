@@ -1,118 +1,343 @@
-import { api } from "./api.js";
-import { ICONS } from "./utils.js";
-import { renderDashboard } from "./views/dashboard.js";
-import { renderPigeons } from "./views/pigeons.js";
-import { renderEvents } from "./views/events.js";
-import { renderPedigree } from "./views/pedigree.js";
-import { renderReports } from "./views/reports.js";
-import { renderSettings } from "./views/settings.js";
+"use strict";
 
-const ROUTES = [
-  { hash: "#/", title: "Panou principal", icon: ICONS.dashboard, render: renderDashboard },
-  { hash: "#/pigeons", title: "Porumbei", icon: ICONS.pigeon, render: renderPigeons },
-  { hash: "#/events", title: "Concursuri", icon: ICONS.event, render: renderEvents },
-  { hash: "#/pedigree", title: "Pedigree", icon: ICONS.tree, render: renderPedigree },
-  { hash: "#/reports", title: "Rapoarte", icon: ICONS.report, render: renderReports },
-  { hash: "#/settings", title: "Setari", icon: ICONS.settings, render: renderSettings },
+const STORAGE_KEY = "compareit-apartamente-v1";
+const COMPROMISE_EUR = 100;
+
+const CRITERIA = [
+  { key: "pozitie", label: "Poziție", weight: 0.30 },
+  { key: "mp", label: "Mp", weight: 0.30 },
+  { key: "parcare", label: "Parcare", weight: 0.20 },
+  { key: "balcon", label: "Balcon / terasă", weight: 0.10 },
+  { key: "etaj", label: "Etaj", weight: 0.10 },
 ];
 
-const pageRoot = document.getElementById("page-root");
-const sidebarNav = document.getElementById("sidebar-nav");
-const bottomNavList = document.getElementById("bottom-nav-list");
-const sidebarUser = document.getElementById("sidebar-user");
-const topbarTitle = document.getElementById("topbar-title");
+let apartments = load();
+let formNotes = {};
 
-function matchRoute(hash) {
-  const clean = hash.split("?")[0];
-  return ROUTES.find((r) => r.hash === clean) || ROUTES.find((r) => clean.startsWith(r.hash) && r.hash !== "#/") || ROUTES[0];
+function load() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    const data = raw ? JSON.parse(raw) : [];
+    return Array.isArray(data) ? data : [];
+  } catch { return []; }
+}
+function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(apartments)); }
+
+const num = v => {
+  const n = parseFloat(String(v ?? "").replace(",", "."));
+  return Number.isFinite(n) ? n : null;
+};
+const fmtEur = v => v == null ? "—" :
+  Math.round(v).toLocaleString("ro-RO") + " €";
+const fmtNum = v => v == null ? "—" :
+  Number(v).toLocaleString("ro-RO", { maximumFractionDigits: 2 });
+const esc = s => String(s ?? "").replace(/[&<>"']/g,
+  c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function score(a) {
+  let total = 0, weightSum = 0;
+  for (const c of CRITERIA) {
+    const n = a.note?.[c.key];
+    if (n >= 1 && n <= 5) { total += n * c.weight; weightSum += c.weight; }
+  }
+  return weightSum ? total / weightSum : null;
+}
+function avansTotal(a) {
+  const p = num(a.avansPropriu), c = num(a.avansCredit);
+  return (p == null && c == null) ? null : (p || 0) + (c || 0);
+}
+function totalDePlatit(a) {
+  const rata = num(a.rata), ani = num(a.perioada);
+  if (rata == null || ani == null) return null;
+  return (avansTotal(a) || 0) + (num(a.comision) || 0) +
+         (num(a.investitie) || 0) + rata * 12 * ani;
 }
 
-function buildNav() {
-  sidebarNav.innerHTML = ROUTES.map(
-    (r) => `<li><a href="${r.hash}" class="nav-item" data-hash="${r.hash}">${r.icon}<span>${r.title}</span></a></li>`
-  ).join("");
-  bottomNavList.innerHTML = ROUTES.map(
-    (r) => `<li><a href="${r.hash}" data-hash="${r.hash}"><span class="bn-icon">${r.icon}</span><span class="bn-label">${r.title.split(" ")[0]}</span></a></li>`
-  ).join("");
+/* Câștigătorul: nota cea mai mare, dacă diferența de rată față de cel mai
+   ieftin e cel mult 100 €/lună; altfel cel mai ieftin. */
+function analyze() {
+  const items = apartments.map(a => ({
+    a, score: score(a), rata: num(a.rata),
+  }));
+  const withRata = items.filter(i => i.rata != null);
+  const cheapest = withRata.length
+    ? withRata.reduce((m, i) => i.rata < m.rata ? i : m) : null;
+  const scored = items.filter(i => i.score != null);
+  const bestScore = scored.length
+    ? scored.reduce((m, i) => i.score > m.score ? i : m) : null;
+
+  let winner = null, compromise = false;
+  if (bestScore && cheapest) {
+    const diff = (bestScore.rata ?? cheapest.rata) - cheapest.rata;
+    if (bestScore.a.id === cheapest.a.id) winner = bestScore;
+    else if (diff <= COMPROMISE_EUR) { winner = bestScore; compromise = diff > 0; }
+    else winner = cheapest;
+  } else winner = bestScore || cheapest || items[0] || null;
+
+  for (const i of items) {
+    i.diff = (cheapest && i.rata != null) ? i.rata - cheapest.rata : null;
+    i.isWinner = !!winner && i.a.id === winner.a.id;
+    i.isCheapest = !!cheapest && i.a.id === cheapest.a.id;
+  }
+  const ordered = [...items].sort((x, y) =>
+    (y.isWinner - x.isWinner) ||
+    ((y.score ?? -1) - (x.score ?? -1)) ||
+    ((x.rata ?? Infinity) - (y.rata ?? Infinity)));
+  return { items, ordered, winner, cheapest, bestScore, compromise };
 }
 
-function updateActiveNav(hash) {
-  const clean = hash.split("?")[0];
-  document.querySelectorAll("[data-hash]").forEach((el) => {
-    el.classList.toggle("active", el.dataset.hash === clean || (clean.startsWith(el.dataset.hash) && el.dataset.hash !== "#/"));
+/* ---------- Randare ---------- */
+
+function emptyHtml() {
+  return `<div class="empty"><strong>Niciun apartament încă</strong>
+    Adaugă primul apartament din tab-ul „Adaugă” și comparația apare aici.</div>`;
+}
+
+function render() {
+  const { ordered, winner, cheapest, compromise } = analyze();
+  renderBanner(ordered, winner, cheapest, compromise);
+  renderCompare(ordered);
+  renderFinance(ordered);
+  renderRanking(ordered, compromise);
+  renderManage(ordered);
+}
+
+function renderBanner(ordered, winner, cheapest, compromise) {
+  const el = document.getElementById("winner-banner");
+  if (!ordered.length || !winner) { el.innerHTML = ""; return; }
+  const w = winner.a;
+  let extra = "";
+  if (compromise && cheapest) {
+    extra = `<p class="compromise">Compromis acceptat: +${fmtNum(winner.diff)} €/lună față de
+      „${esc(cheapest.a.nume)}”, în limita de ${COMPROMISE_EUR} €/lună, pentru nota mai mare.</p>`;
+  } else if (cheapest && winner.a.id !== cheapest.a.id && winner.diff > COMPROMISE_EUR) {
+    extra = `<p class="compromise">Diferența față de cel mai ieftin depășește
+      ${COMPROMISE_EUR} €/lună, deci recomandarea rămâne cel mai ieftin.</p>`;
+  }
+  el.innerHTML = `<div class="banner">
+    <h2>Recomandat: ${esc(w.nume)}</h2>
+    <p>Notă totală ${winner.score != null ? winner.score.toFixed(2) + " / 5" : "—"}${
+      winner.rata != null ? ` · rată ${fmtNum(winner.rata)} €/lună` : ""}</p>
+    ${extra}</div>`;
+}
+
+function headRow(ordered) {
+  return `<tr><th></th>${ordered.map(i => `
+    <th class="${i.isWinner ? "winner" : ""}">${esc(i.a.nume)}
+      <span class="sub">${i.score != null ? "Notă " + i.score.toFixed(2) + " / 5" : "Fără note"}</span>
+      ${i.isWinner ? '<span class="badge">Câștigător</span>' : ""}
+      ${i.isCheapest && !i.isWinner ? '<span class="badge cheap">Cel mai ieftin</span>' : ""}
+    </th>`).join("")}</tr>`;
+}
+function row(label, ordered, fn, cls = "") {
+  return `<tr class="${cls}"><td>${label}</td>${ordered.map(i =>
+    `<td class="${i.isWinner ? "winner" : ""}">${fn(i)}</td>`).join("")}</tr>`;
+}
+
+function renderCompare(ordered) {
+  const el = document.getElementById("compare-wrap");
+  if (!ordered.length) { el.innerHTML = emptyHtml(); return; }
+  el.innerHTML = `<div class="table-scroll"><table>
+    <thead>${headRow(ordered)}</thead><tbody>
+    ${row("Poziție", ordered, i => esc(i.a.pozitie) || "—")}
+    ${row("Mp utili", ordered, i => fmtNum(num(i.a.mp)))}
+    ${row("Balcon / terasă", ordered, i => esc(i.a.balcon) || "—")}
+    ${row("Etaj", ordered, i => esc(i.a.etaj) || "—")}
+    ${row("Parcare", ordered, i => i.a.parcare === "" || i.a.parcare == null ? "—" :
+        i.a.parcare === "0" ? "Fără" : i.a.parcare + (i.a.parcare === "1" ? " loc" : " locuri"))}
+    ${CRITERIA.map(c => row("Notă " + c.label.toLowerCase() +
+        ` (${Math.round(c.weight * 100)}%)`, ordered,
+        i => i.a.note?.[c.key] ? i.a.note[c.key] + " / 5" : "—")).join("")}
+    ${row("Notă totală ponderată", ordered,
+        i => i.score != null ? i.score.toFixed(2) + " / 5" : "—", "total")}
+    ${row("Rată lunară (primii 5 ani)", ordered,
+        i => i.rata != null ? fmtNum(i.rata) + " €/lună" : "—")}
+    ${row("Diferență față de cel mai ieftin", ordered, i =>
+        i.diff == null ? "—" : i.diff === 0
+          ? '<span class="diff-zero">cel mai ieftin</span>'
+          : `<span class="diff-pos">+${fmtNum(i.diff)} €/lună</span>`)}
+    </tbody></table></div>`;
+}
+
+function renderFinance(ordered) {
+  const el = document.getElementById("finance-wrap");
+  if (!ordered.length) { el.innerHTML = emptyHtml(); return; }
+  el.innerHTML = `<div class="table-scroll"><table>
+    <thead>${headRow(ordered)}</thead><tbody>
+    ${row("Preț total", ordered, i => fmtEur(num(i.a.pret)))}
+    ${row("Avans din cont propriu", ordered, i => fmtEur(num(i.a.avansPropriu)))}
+    ${row("Avans din credit", ordered, i => fmtEur(num(i.a.avansCredit)))}
+    ${row("Sumă avans totală", ordered, i => fmtEur(avansTotal(i.a)), "total")}
+    ${row("Valoare credit ipotecar", ordered, i => fmtEur(num(i.a.credit)))}
+    ${row("Comision agenție", ordered, i => fmtEur(num(i.a.comision)))}
+    ${row("Necesar investiție", ordered, i => fmtEur(num(i.a.investitie)))}
+    ${row("Dobândă", ordered, i => num(i.a.dobanda) != null ? fmtNum(num(i.a.dobanda)) + " %" : "—")}
+    ${row("Perioadă rambursare", ordered, i => num(i.a.perioada) != null ? fmtNum(num(i.a.perioada)) + " ani" : "—")}
+    ${row("Rată lunară (primii 5 ani)", ordered,
+        i => i.rata != null ? fmtNum(i.rata) + " €/lună" : "—")}
+    ${row("Diferență față de cel mai ieftin", ordered, i =>
+        i.diff == null ? "—" : i.diff === 0
+          ? '<span class="diff-zero">cel mai ieftin</span>'
+          : `<span class="diff-pos">+${fmtNum(i.diff)} €/lună</span>`)}
+    ${row("Total de plătit (estimat)", ordered, i => fmtEur(totalDePlatit(i.a)), "total")}
+    </tbody></table></div>
+    <p class="hint">Total estimat = avans total + comision + investiție + rată × 12 × ani.
+    Rata e cea estimată pentru primii 5 ani, deci totalul e orientativ.</p>`;
+}
+
+function renderRanking(ordered, compromise) {
+  const el = document.getElementById("ranking-wrap");
+  if (!ordered.length) { el.innerHTML = emptyHtml(); return; }
+  el.innerHTML = ordered.map((i, idx) => `
+    <article class="rank-card ${i.isWinner ? "winner" : ""}">
+      <div class="rank-num">${idx + 1}</div>
+      <div class="rank-body">
+        <h3>${esc(i.a.nume)} ${i.isWinner ? '<span class="badge">Câștigător</span>' : ""}</h3>
+        <p>${[i.a.pozitie, num(i.a.mp) != null ? fmtNum(num(i.a.mp)) + " mp" : "",
+              i.a.balcon, i.a.etaj ? "etaj " + i.a.etaj : ""]
+              .filter(Boolean).map(esc).join(" · ")}</p>
+        <p>${i.rata != null ? "Rată " + fmtNum(i.rata) + " €/lună" : "Fără rată introdusă"}${
+          i.diff > 0 ? ` · <span class="diff-pos">+${fmtNum(i.diff)} €/lună</span> față de cel mai ieftin` : ""}</p>
+        ${i.isWinner && compromise ? `<p><strong>Compromis în limita de ${COMPROMISE_EUR} €/lună pentru nota mai mare.</strong></p>` : ""}
+        <p class="notes-line">${CRITERIA.map(c =>
+          `${c.label}: ${i.a.note?.[c.key] ?? "—"}`).join(" · ")}</p>
+      </div>
+      <div class="rank-score">
+        <div class="score">${i.score != null ? i.score.toFixed(2) : "—"}</div>
+        <div class="of">din 5</div>
+      </div>
+    </article>`).join("");
+}
+
+function renderManage(ordered) {
+  const el = document.getElementById("manage-wrap");
+  el.innerHTML = ordered.map(i => `
+    <div class="manage-card">
+      <div class="grow"><h3>${esc(i.a.nume)}</h3>
+        <p>${i.score != null ? "Notă " + i.score.toFixed(2) + " / 5" : "Fără note"}${
+          i.rata != null ? " · " + fmtNum(i.rata) + " €/lună" : ""}</p></div>
+      <button type="button" class="btn small" data-edit="${i.a.id}">Editează</button>
+      <button type="button" class="btn small danger" data-delete="${i.a.id}">Șterge</button>
+    </div>`).join("");
+  el.querySelectorAll("[data-edit]").forEach(b =>
+    b.addEventListener("click", () => startEdit(b.dataset.edit)));
+  el.querySelectorAll("[data-delete]").forEach(b =>
+    b.addEventListener("click", () => removeApartment(b.dataset.delete)));
+}
+
+/* ---------- Formular ---------- */
+
+const FIELDS = ["nume", "pozitie", "mp", "etaj", "balcon", "parcare",
+  "pret", "comision", "avansPropriu", "avansCredit", "credit",
+  "investitie", "dobanda", "perioada", "rata"];
+const FIELD_IDS = {
+  nume: "f-nume", pozitie: "f-pozitie", mp: "f-mp", etaj: "f-etaj",
+  balcon: "f-balcon", parcare: "f-parcare", pret: "f-pret",
+  comision: "f-comision", avansPropriu: "f-avans-propriu",
+  avansCredit: "f-avans-credit", credit: "f-credit",
+  investitie: "f-investitie", dobanda: "f-dobanda",
+  perioada: "f-perioada", rata: "f-rata",
+};
+
+function buildNoteFields() {
+  const wrap = document.getElementById("notes-fields");
+  wrap.innerHTML = CRITERIA.map(c => `
+    <div class="note-row">
+      <span class="note-label">${c.label} <small>(${Math.round(c.weight * 100)}%)</small></span>
+      <span class="stars" data-criterion="${c.key}">
+        ${[1, 2, 3, 4, 5].map(n =>
+          `<button type="button" data-note="${n}" aria-label="Nota ${n}">${n}</button>`).join("")}
+      </span>
+    </div>`).join("");
+  wrap.querySelectorAll(".stars").forEach(group => {
+    group.querySelectorAll("button").forEach(btn =>
+      btn.addEventListener("click", () => {
+        const key = group.dataset.criterion, n = Number(btn.dataset.note);
+        formNotes[key] = formNotes[key] === n ? null : n;
+        paintNotes();
+      }));
+  });
+}
+function paintNotes() {
+  document.querySelectorAll(".stars").forEach(group => {
+    const key = group.dataset.criterion;
+    group.querySelectorAll("button").forEach(btn =>
+      btn.classList.toggle("on", formNotes[key] === Number(btn.dataset.note)));
   });
 }
 
-async function router() {
-  const hash = window.location.hash || "#/";
-  const route = matchRoute(hash);
-  updateActiveNav(hash);
-  topbarTitle.textContent = route.title;
-  pageRoot.innerHTML = '<div class="loading-spinner"></div>';
-  try {
-    await route.render(pageRoot, hash);
-  } catch (err) {
-    console.error(err);
-    pageRoot.innerHTML = `<div class="empty-state">${ICONS.info}<p>${err.message || "A aparut o eroare."}</p></div>`;
-  }
+function resetForm() {
+  document.getElementById("apt-form").reset();
+  document.getElementById("f-id").value = "";
+  formNotes = {};
+  paintNotes();
+  document.getElementById("form-title").textContent = "Adaugă apartament";
+  document.getElementById("save-btn").textContent = "Salvează apartamentul";
+  document.getElementById("cancel-edit").hidden = true;
+  document.getElementById("form-error").hidden = true;
 }
 
-function applyTheme(settings) {
-  const root = document.documentElement;
-  if (settings.theme_mode === "dark") root.setAttribute("data-theme", "dark");
-  else if (settings.theme_mode === "light") root.setAttribute("data-theme", "light");
-  else root.removeAttribute("data-theme");
-
-  if (settings.primary_color) root.style.setProperty("--color-primary", settings.primary_color);
-  if (settings.accent_color) root.style.setProperty("--color-accent", settings.accent_color);
-  if (settings.font_size) document.body.style.fontSize = settings.font_size + "px";
+function startEdit(id) {
+  const a = apartments.find(x => x.id === id);
+  if (!a) return;
+  resetForm();
+  document.getElementById("f-id").value = a.id;
+  for (const f of FIELDS) document.getElementById(FIELD_IDS[f]).value = a[f] ?? "";
+  formNotes = { ...(a.note || {}) };
+  paintNotes();
+  document.getElementById("form-title").textContent = "Editează apartamentul";
+  document.getElementById("save-btn").textContent = "Salvează modificările";
+  document.getElementById("cancel-edit").hidden = false;
+  switchTab("adauga");
+  window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
-async function init() {
-  let status;
-  try {
-    status = await api.authStatus();
-  } catch {
-    window.location.href = "/login.html";
+function removeApartment(id) {
+  const a = apartments.find(x => x.id === id);
+  if (!a) return;
+  if (!confirm(`Ștergi apartamentul „${a.nume}”?`)) return;
+  apartments = apartments.filter(x => x.id !== id);
+  save();
+  if (document.getElementById("f-id").value === id) resetForm();
+  render();
+}
+
+document.getElementById("apt-form").addEventListener("submit", e => {
+  e.preventDefault();
+  const data = {};
+  for (const f of FIELDS) data[f] = document.getElementById(FIELD_IDS[f]).value.trim();
+  const err = document.getElementById("form-error");
+  if (!data.nume) {
+    err.textContent = "Dă un nume apartamentului, ca să-l recunoști în comparație.";
+    err.hidden = false;
     return;
   }
-  if (!status.authenticated) {
-    window.location.href = "/login.html";
-    return;
+  err.hidden = true;
+  data.note = { ...formNotes };
+  const id = document.getElementById("f-id").value;
+  if (id) {
+    const idx = apartments.findIndex(x => x.id === id);
+    if (idx >= 0) apartments[idx] = { ...apartments[idx], ...data };
+  } else {
+    apartments.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), ...data });
   }
+  save();
+  resetForm();
+  render();
+  switchTab("comparatie");
+});
+document.getElementById("cancel-edit").addEventListener("click", resetForm);
 
-  sidebarUser.innerHTML = `
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-      <span>${status.username}</span>
-      <button class="icon-btn" id="logout-btn" title="Iesire din cont">${ICONS.logout}</button>
-    </div>`;
-  document.getElementById("logout-btn").addEventListener("click", async () => {
-    await api.logout();
-    window.location.href = "/login.html";
-  });
+/* ---------- Tab-uri ---------- */
 
-  // Cached theme applies instantly; server settings (may differ across devices) refine it after load.
-  try {
-    const cached = JSON.parse(localStorage.getItem("pt_theme") || "{}");
-    applyTheme(cached);
-  } catch {
-    /* ignore */
-  }
-  try {
-    const settings = await api.getSettings();
-    applyTheme(settings);
-    localStorage.setItem("pt_theme", JSON.stringify(settings));
-  } catch {
-    /* offline or first run - keep defaults */
-  }
-
-  buildNav();
-  window.addEventListener("hashchange", router);
-  router();
-
-  if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/service-worker.js").catch(() => {});
-  }
+function switchTab(name) {
+  document.querySelectorAll(".tab-panel").forEach(p =>
+    p.classList.toggle("active", p.id === "tab-" + name));
+  document.querySelectorAll(".bottom-nav button").forEach(b =>
+    b.classList.toggle("active", b.dataset.tab === name));
 }
+document.querySelectorAll(".bottom-nav button").forEach(b =>
+  b.addEventListener("click", () => switchTab(b.dataset.tab)));
 
-init();
+buildNoteFields();
+render();
