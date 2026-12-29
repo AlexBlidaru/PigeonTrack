@@ -120,6 +120,17 @@ function avansTotal(a) {
   const p = num(a.avansPropriu), c = num(a.avansCredit);
   return (p == null && c == null) ? null : (p || 0) + (c || 0);
 }
+/* Cost lunar efectiv, formula confirmată de Alex:
+   rata + (investiție + comision agenție + avans din credit) / 36 luni.
+   Avansul din cont propriu nu intră în calculul lunar. */
+function costuriInitialeLuna(a) {
+  return ((num(a.investitie) || 0) + (num(a.comision) || 0) +
+          (num(a.avansCredit) || 0)) / 36;
+}
+function costEfectiv(a) {
+  const rata = num(a.rata);
+  return rata == null ? null : rata + costuriInitialeLuna(a);
+}
 function totalDePlatit(a) {
   const rata = num(a.rata), ani = num(a.perioada);
   if (rata == null || ani == null) return null;
@@ -127,37 +138,51 @@ function totalDePlatit(a) {
          (num(a.investitie) || 0) + rata * 12 * ani;
 }
 
-/* Câștigătorul: nota cea mai mare, dacă diferența de rată față de cel mai
-   ieftin e cel mult 100 €/lună; altfel cel mai ieftin. */
+/* Câștigătorul: nota totală cea mai mare dintre apartamentele al căror cost
+   lunar efectiv e cu cel mult 100 €/lună peste minim (exact +100 e în
+   limită). Un apartament cu notă mai mare, dar peste limită, nu câștigă. */
 function analyze() {
   const items = apartments.map(a => ({
     a, score: score(a), rata: num(a.rata),
+    initialMonthly: costuriInitialeLuna(a), effective: costEfectiv(a),
   }));
-  const withRata = items.filter(i => i.rata != null);
-  const cheapest = withRata.length
-    ? withRata.reduce((m, i) => i.rata < m.rata ? i : m) : null;
+  const withCost = items.filter(i => i.effective != null);
+  const cheapest = withCost.length
+    ? withCost.reduce((m, i) => i.effective < m.effective ? i : m) : null;
+  for (const i of items) {
+    i.diff = (cheapest && i.effective != null) ? i.effective - cheapest.effective : null;
+    i.overLimit = i.diff != null && i.diff > COMPROMISE_EUR;
+  }
   const scored = items.filter(i => i.score != null);
   const bestScore = scored.length
     ? scored.reduce((m, i) => i.score > m.score ? i : m) : null;
-
-  let winner = null, compromise = false;
-  if (bestScore && cheapest) {
-    const diff = (bestScore.rata ?? cheapest.rata) - cheapest.rata;
-    if (bestScore.a.id === cheapest.a.id) winner = bestScore;
-    else if (diff <= COMPROMISE_EUR) { winner = bestScore; compromise = diff > 0; }
-    else winner = cheapest;
-  } else winner = bestScore || cheapest || items[0] || null;
+  /* Eligibile: notate și în limita de compromis. Fără niciun cost efectiv
+     nu există minim, deci câștigă pur și simplu nota cea mai mare. */
+  const eligible = cheapest
+    ? scored.filter(i => i.diff != null && i.diff <= COMPROMISE_EUR)
+    : scored;
+  const winner = eligible.length
+    ? eligible.reduce((m, i) => i.score > m.score ? i : m)
+    : cheapest || bestScore || items[0] || null;
+  const compromise = !!winner && !!cheapest &&
+    winner.a.id !== cheapest.a.id &&
+    winner.diff != null && winner.diff > 0 && winner.diff <= COMPROMISE_EUR;
+  /* Cel mai bun peste limită, dacă nota lui o depășește pe a câștigătorului:
+     se afișează explicit de ce nu câștigă. */
+  const overLimitBest = bestScore && bestScore.overLimit &&
+    (!winner || winner.score == null || bestScore.score > winner.score)
+    ? bestScore : null;
 
   for (const i of items) {
-    i.diff = (cheapest && i.rata != null) ? i.rata - cheapest.rata : null;
     i.isWinner = !!winner && i.a.id === winner.a.id;
     i.isCheapest = !!cheapest && i.a.id === cheapest.a.id;
+    i.higherButOver = !!overLimitBest && i.a.id === overLimitBest.a.id;
   }
   const ordered = [...items].sort((x, y) =>
     (y.isWinner - x.isWinner) ||
     ((y.score ?? -1) - (x.score ?? -1)) ||
-    ((x.rata ?? Infinity) - (y.rata ?? Infinity)));
-  return { items, ordered, winner, cheapest, bestScore, compromise };
+    ((x.effective ?? Infinity) - (y.effective ?? Infinity)));
+  return { items, ordered, winner, cheapest, bestScore, compromise, overLimitBest };
 }
 
 /* ---------- Randare ---------- */
@@ -168,30 +193,38 @@ function emptyHtml() {
 }
 
 function render() {
-  const { ordered, winner, cheapest, compromise } = analyze();
-  renderBanner(ordered, winner, cheapest, compromise);
+  const { ordered, winner, cheapest, compromise, overLimitBest } = analyze();
+  renderBanner(ordered, winner, cheapest, compromise, overLimitBest);
   renderCompare(ordered);
   renderFinance(ordered);
   renderRanking(ordered, compromise);
   renderManage(ordered);
 }
 
-function renderBanner(ordered, winner, cheapest, compromise) {
+function overLimitText(i) {
+  return `„${esc(i.a.nume)}” are notă mai mare (${i.score.toFixed(2)} / 5), dar
+    +${fmtNum(i.diff)} €/lună cost efectiv peste minim, peste compromisul de ${COMPROMISE_EUR} €,
+    deci nu câștigă.`;
+}
+
+function renderBanner(ordered, winner, cheapest, compromise, overLimitBest) {
   const el = document.getElementById("winner-banner");
   if (!ordered.length || !winner) { el.innerHTML = ""; return; }
   const w = winner.a;
   let extra = "";
   if (compromise && cheapest) {
-    extra = `<p class="compromise">Compromis acceptat: +${fmtNum(winner.diff)} €/lună față de
+    extra = `<p class="compromise">Compromis acceptat: +${fmtNum(winner.diff)} €/lună cost efectiv față de
       „${esc(cheapest.a.nume)}”, în limita de ${COMPROMISE_EUR} €/lună, pentru nota mai mare.</p>`;
-  } else if (cheapest && winner.a.id !== cheapest.a.id && winner.diff > COMPROMISE_EUR) {
-    extra = `<p class="compromise">Diferența față de cel mai ieftin depășește
-      ${COMPROMISE_EUR} €/lună, deci recomandarea rămâne cel mai ieftin.</p>`;
+  }
+  if (overLimitBest) {
+    extra += `<p class="compromise">${overLimitText(overLimitBest)}</p>`;
   }
   el.innerHTML = `<div class="banner">
     <h2>Recomandat: ${esc(w.nume)}</h2>
     <p>Notă totală ${winner.score != null ? winner.score.toFixed(2) + " / 5" : "—"}${
-      winner.rata != null ? ` · rată ${fmtNum(winner.rata)} €/lună` : ""}</p>
+      winner.effective != null ? ` · cost efectiv ${fmtNum(winner.effective)} €/lună` : ""}${
+      winner.diff != null ? winner.diff === 0 ? " · cost efectiv minim" :
+        ` · +${fmtNum(winner.diff)} €/lună față de minim` : ""}</p>
     ${extra}</div>`;
 }
 
@@ -211,7 +244,8 @@ function headRow(ordered) {
     <th class="${i.isWinner ? "winner" : ""}">${esc(i.a.nume)}
       <span class="sub">${i.score != null ? i.score.toFixed(2) + " / 5" : "Fără note"}</span>
       ${i.isWinner ? '<span class="badge">Câștigător</span>' : ""}
-      ${i.isCheapest && !i.isWinner ? '<span class="badge cheap">Cel mai ieftin</span>' : ""}
+      ${i.higherButOver ? '<span class="badge cheap">Peste compromis</span>' : ""}
+      ${i.isCheapest && !i.isWinner ? '<span class="badge cheap">Cost efectiv minim</span>' : ""}
     </th>`).join("")}</tr>`;
 }
 function editBtn(a) {
@@ -243,12 +277,18 @@ function renderCompare(ordered) {
         i => i.score != null ? i.score.toFixed(2) + " / 5" : "—", "total")}
     ${row("Rată / lună", ordered,
         i => i.rata != null ? fmtNum(i.rata) + " €" : "—")}
-    ${row("Diferență rată", ordered, i =>
+    ${row("Costuri inițiale / lună", ordered,
+        i => i.rata != null ? fmtNum(i.initialMonthly) + " €" : "—")}
+    ${row("Cost efectiv / lună", ordered,
+        i => i.effective != null ? fmtNum(i.effective) + " €" : "—", "total")}
+    ${row("Diferență cost efectiv", ordered, i =>
         i.diff == null ? "—" : i.diff === 0
           ? '<span class="diff-zero">minim</span>'
           : `<span class="diff-pos">+${fmtNum(i.diff)} €</span>`)}
     ${editRow(ordered)}
-    </tbody></table></div>`;
+    </tbody></table></div>
+    <p class="hint">Cost efectiv / lună = rată + (investiție + comision + avans din credit) / 36 luni.
+    Avansul din cont propriu nu intră în calculul lunar.</p>`;
 }
 
 function renderFinance(ordered) {
@@ -267,14 +307,19 @@ function renderFinance(ordered) {
     ${row("Perioadă", ordered, i => num(i.a.perioada) != null ? fmtNum(num(i.a.perioada)) + " ani" : "—")}
     ${row("Rată / lună", ordered,
         i => i.rata != null ? fmtNum(i.rata) + " €" : "—")}
-    ${row("Diferență rată", ordered, i =>
+    ${row("Costuri inițiale / lună", ordered,
+        i => i.rata != null ? fmtNum(i.initialMonthly) + " €" : "—")}
+    ${row("Cost efectiv / lună", ordered,
+        i => i.effective != null ? fmtNum(i.effective) + " €" : "—", "total")}
+    ${row("Diferență cost efectiv", ordered, i =>
         i.diff == null ? "—" : i.diff === 0
           ? '<span class="diff-zero">minim</span>'
           : `<span class="diff-pos">+${fmtNum(i.diff)} €</span>`)}
     ${row("Total estimat", ordered, i => fmtEur(totalDePlatit(i.a)), "total")}
     ${editRow(ordered)}
     </tbody></table></div>
-    <p class="hint">Total estimat = avans total + comision + investiție + rată × 12 × ani.
+    <p class="hint">Cost efectiv / lună = rată + (investiție + comision + avans din credit) / 36 luni;
+    avansul din cont propriu nu intră în calculul lunar. Total estimat = avans total + comision + investiție + rată × 12 × ani.
     Rata e cea estimată pentru primii 5 ani, deci totalul e orientativ.</p>`;
 }
 
@@ -289,9 +334,13 @@ function renderRanking(ordered, compromise) {
         <p>${[i.a.pozitie, num(i.a.mp) != null ? fmtNum(num(i.a.mp)) + " mp" : "",
               i.a.balcon, i.a.etaj ? "etaj " + i.a.etaj : ""]
               .filter(Boolean).map(esc).join(" · ")}</p>
-        <p>${i.rata != null ? "Rată " + fmtNum(i.rata) + " €/lună" : "Fără rată introdusă"}${
-          i.diff > 0 ? ` · <span class="diff-pos">+${fmtNum(i.diff)} €/lună</span> față de cel mai ieftin` : ""}</p>
+        <p>${i.rata != null ? "Rată " + fmtNum(i.rata) + " €/lună · costuri inițiale " +
+          fmtNum(i.initialMonthly) + " €/lună · <strong>cost efectiv " +
+          fmtNum(i.effective) + " €/lună</strong>" : "Fără rată introdusă"}${
+          i.diff > 0 ? ` · <span class="diff-pos">+${fmtNum(i.diff)} €/lună</span> față de minim` :
+          i.diff === 0 ? " · cost efectiv minim" : ""}</p>
         ${i.isWinner && compromise ? `<p><strong>Compromis în limita de ${COMPROMISE_EUR} €/lună pentru nota mai mare.</strong></p>` : ""}
+        ${i.higherButOver ? `<p><strong>Notă mai mare, dar +${fmtNum(i.diff)} €/lună cost efectiv peste minim, peste compromisul de ${COMPROMISE_EUR} €, deci nu câștigă.</strong></p>` : ""}
         <p class="notes-line">${CRITERIA.map(c =>
           `${c.label}: ${noteValue(i.a, c.key) ?? "—"}`).join(" · ")} ·
           Mp utili interior: ${num(i.a.mp) == null ? "—" :
@@ -313,7 +362,7 @@ function renderManage(ordered) {
     <div class="manage-card">
       <div class="grow"><h3>${esc(i.a.nume)}</h3>
         <p>${i.score != null ? "Notă " + i.score.toFixed(2) + " / 5" : "Fără note"}${
-          i.rata != null ? " · " + fmtNum(i.rata) + " €/lună" : ""}</p></div>
+          i.effective != null ? " · cost efectiv " + fmtNum(i.effective) + " €/lună" : ""}</p></div>
       <div class="manage-actions">
         ${editBtn(i.a)}
         <button type="button" class="btn danger" data-delete="${i.a.id}">Șterge</button>
