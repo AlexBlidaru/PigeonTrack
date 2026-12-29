@@ -65,7 +65,9 @@ tr.total td.winner{background:var(--accent-soft)}
 .rank-score .of{font-size:12px;color:var(--muted)}
 .notes-line{font-size:12px;color:var(--muted);margin-top:6px}
 
-form{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:16px}
+form{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-top:14px;scroll-margin-top:10px}
+#manage-section h2{margin:6px 2px 2px;font-size:19px}
+#manage-section .hint{margin:0 2px 4px}
 form h2{margin:0 0 12px;font-size:19px}
 fieldset{border:1px solid var(--border);border-radius:10px;padding:12px;margin:0 0 14px}
 legend{font-weight:700;font-size:14px;padding:0 6px}
@@ -96,14 +98,22 @@ input:focus,select:focus{outline:2px solid var(--accent);border-color:transparen
 .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;width:100%}
 .btn.danger{color:var(--danger)}
 .btn.small{padding:8px 14px;font-size:14px}
+.btn.edit{
+  min-height:48px;padding:12px 16px;background:var(--accent-soft);
+  border:2px solid var(--accent);color:var(--accent);font-weight:700;
+}
+tr.edit-row td{padding:8px 4px}
+tr.edit-row .btn.edit{width:100%;min-height:44px;padding:10px 2px;font-size:13px}
+.rank-body .btn.edit{width:100%;margin-top:10px}
 .form-actions{display:grid;gap:10px}
 
 .manage-card{
   background:var(--card);border:1px solid var(--border);border-radius:var(--radius);
-  padding:12px 16px;margin-top:10px;display:flex;align-items:center;gap:10px;
+  padding:12px 16px;margin-top:10px;
 }
-.manage-card .grow{flex:1;min-width:0}
-.manage-card h3{margin:0;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.manage-card h3{margin:0;font-size:16px}
+.manage-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.manage-actions .btn{min-height:48px}
 .manage-card p{margin:2px 0 0;font-size:13px;color:var(--muted)}
 
 .bottom-nav{

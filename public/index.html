@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>CompareIt — Matricea preferințelor</title>
 <meta name="description" content="Compară apartamente: costuri, note ponderate și recomandare cu compromis de maximum 100 €/lună.">
-<link rel="stylesheet" href="css/styles.css?v=3">
+<link rel="stylesheet" href="css/styles.css?v=4">
 </head>
 <body>
 <header class="app-header">
@@ -29,6 +29,11 @@
   </section>
 
   <section id="tab-adauga" class="tab-panel">
+    <div id="manage-section" hidden>
+      <h2>Apartamentele tale</h2>
+      <p class="hint">Apasă „Modifică” lângă apartamentul pe care vrei să-l schimbi.</p>
+      <div id="manage-wrap"></div>
+    </div>
     <form id="apt-form" novalidate>
       <h2 id="form-title">Adaugă apartament</h2>
       <input type="hidden" id="f-id">
@@ -109,8 +114,6 @@
         <button type="button" class="btn" id="cancel-edit" hidden>Renunță la editare</button>
       </div>
     </form>
-
-    <div id="manage-wrap"></div>
   </section>
 </main>
 
@@ -121,6 +124,6 @@
   <button data-tab="adauga">Adaugă</button>
 </nav>
 
-<script src="js/app.js?v=3"></script>
+<script src="js/app.js?v=4"></script>
 </body>
 </html>

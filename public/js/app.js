@@ -73,7 +73,8 @@ async function loadOnline() {
   }
 }
 if (typeof document !== "undefined") document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && syncState !== "saving") loadOnline();
+  const editing = document.getElementById("f-id")?.value;
+  if (!document.hidden && syncState !== "saving" && !editing) loadOnline();
 });
 
 const num = v => {
@@ -193,6 +194,12 @@ function headRow(ordered) {
       ${i.isCheapest && !i.isWinner ? '<span class="badge cheap">Cel mai ieftin</span>' : ""}
     </th>`).join("")}</tr>`;
 }
+function editBtn(a) {
+  return `<button type="button" class="btn edit" data-edit="${a.id}">Modifică</button>`;
+}
+function editRow(ordered) {
+  return row("", ordered, i => editBtn(i.a), "edit-row");
+}
 function row(label, ordered, fn, cls = "") {
   return `<tr class="${cls}"><td>${label}</td>${ordered.map(i =>
     `<td class="${i.isWinner ? "winner" : ""}">${fn(i)}</td>`).join("")}</tr>`;
@@ -220,6 +227,7 @@ function renderCompare(ordered) {
         i.diff == null ? "—" : i.diff === 0
           ? '<span class="diff-zero">minim</span>'
           : `<span class="diff-pos">+${fmtNum(i.diff)} €</span>`)}
+    ${editRow(ordered)}
     </tbody></table></div>`;
 }
 
@@ -244,6 +252,7 @@ function renderFinance(ordered) {
           ? '<span class="diff-zero">minim</span>'
           : `<span class="diff-pos">+${fmtNum(i.diff)} €</span>`)}
     ${row("Total estimat", ordered, i => fmtEur(totalDePlatit(i.a)), "total")}
+    ${editRow(ordered)}
     </tbody></table></div>
     <p class="hint">Total estimat = avans total + comision + investiție + rată × 12 × ani.
     Rata e cea estimată pentru primii 5 ani, deci totalul e orientativ.</p>`;
@@ -265,6 +274,7 @@ function renderRanking(ordered, compromise) {
         ${i.isWinner && compromise ? `<p><strong>Compromis în limita de ${COMPROMISE_EUR} €/lună pentru nota mai mare.</strong></p>` : ""}
         <p class="notes-line">${CRITERIA.map(c =>
           `${c.label}: ${i.a.note?.[c.key] ?? "—"}`).join(" · ")}</p>
+        ${editBtn(i.a)}
       </div>
       <div class="rank-score">
         <div class="score">${i.score != null ? i.score.toFixed(2) : "—"}</div>
@@ -274,20 +284,28 @@ function renderRanking(ordered, compromise) {
 }
 
 function renderManage(ordered) {
+  const section = document.getElementById("manage-section");
+  if (section) section.hidden = !ordered.length;
   const el = document.getElementById("manage-wrap");
   el.innerHTML = ordered.map(i => `
     <div class="manage-card">
       <div class="grow"><h3>${esc(i.a.nume)}</h3>
         <p>${i.score != null ? "Notă " + i.score.toFixed(2) + " / 5" : "Fără note"}${
           i.rata != null ? " · " + fmtNum(i.rata) + " €/lună" : ""}</p></div>
-      <button type="button" class="btn small" data-edit="${i.a.id}">Editează</button>
-      <button type="button" class="btn small danger" data-delete="${i.a.id}">Șterge</button>
+      <div class="manage-actions">
+        ${editBtn(i.a)}
+        <button type="button" class="btn danger" data-delete="${i.a.id}">Șterge</button>
+      </div>
     </div>`).join("");
-  el.querySelectorAll("[data-edit]").forEach(b =>
-    b.addEventListener("click", () => startEdit(b.dataset.edit)));
-  el.querySelectorAll("[data-delete]").forEach(b =>
-    b.addEventListener("click", () => removeApartment(b.dataset.delete)));
 }
+
+/* Butoanele Modifică/Șterge apar în mai multe tab-uri: un singur handler. */
+document.addEventListener("click", e => {
+  const edit = e.target.closest("[data-edit]");
+  if (edit) { startEdit(edit.dataset.edit); return; }
+  const del = e.target.closest("[data-delete]");
+  if (del) removeApartment(del.dataset.delete);
+});
 
 /* ---------- Formular ---------- */
 
@@ -349,11 +367,11 @@ function startEdit(id) {
   for (const f of FIELDS) document.getElementById(FIELD_IDS[f]).value = a[f] ?? "";
   formNotes = { ...(a.note || {}) };
   paintNotes();
-  document.getElementById("form-title").textContent = "Editează apartamentul";
+  document.getElementById("form-title").textContent = "Modifici: " + a.nume;
   document.getElementById("save-btn").textContent = "Salvează modificările";
   document.getElementById("cancel-edit").hidden = false;
   switchTab("adauga");
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  document.getElementById("apt-form").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 function removeApartment(id) {
