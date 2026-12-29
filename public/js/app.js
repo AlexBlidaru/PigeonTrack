@@ -3,13 +3,19 @@
 const STORAGE_KEY = "compareit-apartamente-v1";
 const COMPROMISE_EUR = 100;
 
+/* 7 criterii, toate egale, fără ponderi: 6 cu note manuale 1–5 plus
+   mp utili interior, notat automat pe scară fixă (vezi mpScore). */
 const CRITERIA = [
-  { key: "pozitie", label: "Poziție", weight: 0.30 },
-  { key: "mp", label: "Mp", weight: 0.30 },
-  { key: "parcare", label: "Parcare", weight: 0.20 },
-  { key: "balcon", label: "Balcon / terasă", weight: 0.10 },
-  { key: "etaj", label: "Etaj", weight: 0.10 },
+  { key: "pozitie", label: "Poziție" },
+  { key: "compartimentare", label: "Compartimentare" },
+  { key: "luminozitate", label: "Luminozitate" },
+  { key: "balcon", label: "Balcon / terasă" },
+  { key: "etaj", label: "Etaj" },
+  { key: "parcare", label: "Parcare" },
 ];
+/* Criterii noi: apartamentele salvate înainte de introducerea lor pornesc
+   de la 3 (neutru), până le modifică Alex. */
+const DEFAULT_NOTES = { compartimentare: 3, luminozitate: 3 };
 
 let apartments = load();
 let formNotes = {};
@@ -88,14 +94,28 @@ const fmtNum = v => v == null ? "—" :
 const esc = s => String(s ?? "").replace(/[&<>"']/g,
   c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-function score(a) {
-  let total = 0, weightSum = 0;
-  for (const c of CRITERIA) {
-    const n = a.note?.[c.key];
-    if (n >= 1 && n <= 5) { total += n * c.weight; weightSum += c.weight; }
-  }
-  return weightSum ? total / weightSum : null;
+/* Scor automat mp utili interior, scară fixă liniară:
+   60 mp = 1, 65 = 2, 70 = 3, 75 = 4, 80+ = 5, sub 60 rămâne 1. */
+function mpScore(a) {
+  const mp = num(a.mp);
+  if (mp == null) return null;
+  return Math.min(5, Math.max(1, 1 + (mp - 60) / 5));
 }
+function noteValue(a, key) {
+  const n = a.note?.[key];
+  if (n >= 1 && n <= 5) return n;
+  return DEFAULT_NOTES[key] ?? null;
+}
+/* Nota totală = media celor 7 criterii, toate egale. Nota veche de mp
+   (note.mp) nu se mai folosește; contează doar numărul de mp. */
+function score(a) {
+  const values = CRITERIA.map(c => noteValue(a, c.key)).filter(v => v != null);
+  const ms = mpScore(a);
+  if (ms != null) values.push(ms);
+  return values.length ? values.reduce((s, v) => s + v, 0) / values.length : null;
+}
+const fmtScore = v => v == null ? "—" :
+  v.toLocaleString("ro-RO", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 function avansTotal(a) {
   const p = num(a.avansPropriu), c = num(a.avansCredit);
   return (p == null && c == null) ? null : (p || 0) + (c || 0);
@@ -211,14 +231,14 @@ function renderCompare(ordered) {
   el.innerHTML = `${tableOpen(ordered)}
     <thead>${headRow(ordered)}</thead><tbody>
     ${row("Poziție", ordered, i => esc(i.a.pozitie) || "—")}
-    ${row("Mp utili", ordered, i => fmtNum(num(i.a.mp)))}
+    ${row("Mp utili interior", ordered, i => num(i.a.mp) == null ? "—" :
+        `${fmtNum(num(i.a.mp))} (scor ${fmtScore(mpScore(i.a))})`)}
     ${row("Balcon / terasă", ordered, i => esc(i.a.balcon) || "—")}
     ${row("Etaj", ordered, i => esc(i.a.etaj) || "—")}
     ${row("Parcare", ordered, i => i.a.parcare === "" || i.a.parcare == null ? "—" :
         i.a.parcare === "0" ? "Fără" : i.a.parcare + (i.a.parcare === "1" ? " loc" : " locuri"))}
-    ${CRITERIA.map(c => row(c.label +
-        ` (${Math.round(c.weight * 100)}%)`, ordered,
-        i => i.a.note?.[c.key] ? i.a.note[c.key] + " / 5" : "—")).join("")}
+    ${CRITERIA.map(c => row(c.label, ordered,
+        i => noteValue(i.a, c.key) != null ? noteValue(i.a, c.key) + " / 5" : "—")).join("")}
     ${row("Notă totală", ordered,
         i => i.score != null ? i.score.toFixed(2) + " / 5" : "—", "total")}
     ${row("Rată / lună", ordered,
@@ -273,7 +293,9 @@ function renderRanking(ordered, compromise) {
           i.diff > 0 ? ` · <span class="diff-pos">+${fmtNum(i.diff)} €/lună</span> față de cel mai ieftin` : ""}</p>
         ${i.isWinner && compromise ? `<p><strong>Compromis în limita de ${COMPROMISE_EUR} €/lună pentru nota mai mare.</strong></p>` : ""}
         <p class="notes-line">${CRITERIA.map(c =>
-          `${c.label}: ${i.a.note?.[c.key] ?? "—"}`).join(" · ")}</p>
+          `${c.label}: ${noteValue(i.a, c.key) ?? "—"}`).join(" · ")} ·
+          Mp utili interior: ${num(i.a.mp) == null ? "—" :
+            `${fmtNum(num(i.a.mp))} (scor ${fmtScore(mpScore(i.a))})`}</p>
         ${editBtn(i.a)}
       </div>
       <div class="rank-score">
@@ -325,7 +347,7 @@ function buildNoteFields() {
   const wrap = document.getElementById("notes-fields");
   wrap.innerHTML = CRITERIA.map(c => `
     <div class="note-row">
-      <span class="note-label">${c.label} <small>(${Math.round(c.weight * 100)}%)</small></span>
+      <span class="note-label">${c.label}</span>
       <span class="stars" data-criterion="${c.key}">
         ${[1, 2, 3, 4, 5].map(n =>
           `<button type="button" data-note="${n}" aria-label="Nota ${n}">${n}</button>`).join("")}
@@ -365,7 +387,8 @@ function startEdit(id) {
   resetForm();
   document.getElementById("f-id").value = a.id;
   for (const f of FIELDS) document.getElementById(FIELD_IDS[f]).value = a[f] ?? "";
-  formNotes = { ...(a.note || {}) };
+  formNotes = { ...DEFAULT_NOTES, ...(a.note || {}) };
+  delete formNotes.mp; // nota veche de mp nu se mai folosește
   paintNotes();
   document.getElementById("form-title").textContent = "Modifici: " + a.nume;
   document.getElementById("save-btn").textContent = "Salvează modificările";

@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>CompareIt — Matricea preferințelor</title>
-<meta name="description" content="Compară apartamente: costuri, note ponderate și recomandare cu compromis de maximum 100 €/lună.">
-<link rel="stylesheet" href="css/styles.css?v=4">
+<meta name="description" content="Compară apartamente: costuri, note egale și recomandare cu compromis de maximum 100 €/lună.">
+<link rel="stylesheet" href="css/styles.css?v=5">
 </head>
 <body>
 <header class="app-header">
@@ -47,7 +47,7 @@
           <input id="f-pozitie" type="text" placeholder="Ex: spre parc, liniștit" autocomplete="off">
         </label>
         <div class="grid2">
-          <label>Mp utili
+          <label>Mp utili interior
             <input id="f-mp" type="number" inputmode="decimal" min="0" step="0.1" placeholder="73">
           </label>
           <label>Etaj
@@ -72,7 +72,7 @@
       <fieldset>
         <legend>Note (1–5)</legend>
         <div id="notes-fields"></div>
-        <p class="hint">Ponderi: poziție 30% · mp 30% · parcare 20% · balcon/terasă 10% · etaj 10%</p>
+        <p class="hint">Toate cele 7 criterii contează egal. Mp utili interior se notează automat, pe scară fixă: 60 mp = 1 · 65 = 2 · 70 = 3 · 75 = 4 · 80+ = 5.</p>
       </fieldset>
 
       <fieldset>
@@ -124,6 +124,6 @@
   <button data-tab="adauga">Adaugă</button>
 </nav>
 
-<script src="js/app.js?v=4"></script>
+<script src="js/app.js?v=5"></script>
 </body>
 </html>
