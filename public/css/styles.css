@@ -32,16 +32,20 @@ main{padding:10px 12px 20px;max-width:1100px;margin:0 auto}
 .empty strong{display:block;color:var(--text);font-size:17px;margin-bottom:6px}
 
 .table-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:var(--radius);border:1px solid var(--border);background:var(--card)}
-table{border-collapse:collapse;width:100%;min-width:520px;font-size:14px}
-th,td{padding:10px 12px;text-align:right;border-bottom:1px solid var(--border);white-space:nowrap}
-th:first-child,td:first-child{text-align:left;white-space:normal;min-width:130px;color:var(--muted)}
-thead th{background:#eef2f5;font-size:15px;color:var(--text);vertical-align:top}
-thead th .sub{display:block;font-size:12px;font-weight:400;color:var(--muted);margin-top:2px}
+/* Autodimensionare: tabelul încape pe lățimea ecranului, toate apartamentele
+   vizibile simultan (2–4), fără derulare orizontală. */
+table{border-collapse:collapse;width:100%;table-layout:fixed;font-size:12.5px}
+table.many{min-width:560px}
+th,td{padding:7px 6px;text-align:right;border-bottom:1px solid var(--border);
+  overflow-wrap:break-word;hyphens:auto}
+th:first-child,td:first-child{text-align:left;color:var(--muted)}
+thead th{background:#eef2f5;font-size:13px;color:var(--text);vertical-align:top}
+thead th .sub{display:block;font-size:11px;font-weight:400;color:var(--muted);margin-top:2px}
 td.winner,th.winner{background:var(--accent-soft)}
 tr.total td{font-weight:700;background:#f7faf8}
 tr.total td.winner{background:var(--accent-soft)}
-.badge{display:inline-block;background:var(--accent);color:#fff;font-size:11px;font-weight:700;
-  padding:2px 8px;border-radius:999px;margin-top:4px}
+.badge{display:inline-block;background:var(--accent);color:#fff;font-size:10px;font-weight:700;
+  padding:2px 6px;border-radius:999px;margin-top:4px}
 .badge.cheap{background:#34558b}
 .diff-pos{color:var(--danger);font-weight:600}
 .diff-zero{color:var(--accent);font-weight:600}
@@ -115,4 +119,8 @@ input:focus,select:focus{outline:2px solid var(--accent);border-color:transparen
 @media (min-width:760px){
   .app-header{max-width:1100px;margin:0 auto}
   table{font-size:15px}
+  th,td{padding:10px 12px}
+  thead th{font-size:15px}
+  thead th .sub{font-size:12px}
+  .badge{font-size:11px;padding:2px 8px}
 }

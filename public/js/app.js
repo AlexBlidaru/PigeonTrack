@@ -121,10 +121,21 @@ function renderBanner(ordered, winner, cheapest, compromise) {
     ${extra}</div>`;
 }
 
+/* Tabel autodimensionat: coloana de etichete îngustă, restul împărțit egal,
+   ca toate apartamentele (2–4) să încapă pe lățimea telefonului. */
+function tableOpen(ordered) {
+  const n = ordered.length;
+  const labelPct = n <= 1 ? 45 : n === 2 ? 34 : n === 3 ? 28 : 24;
+  const colPct = (100 - labelPct) / n;
+  const cols = `<col style="width:${labelPct}%">` +
+    ordered.map(() => `<col style="width:${colPct}%">`).join("");
+  return `<div class="table-scroll"><table class="${n > 4 ? "many" : "fit"}">
+    <colgroup>${cols}</colgroup>`;
+}
 function headRow(ordered) {
   return `<tr><th></th>${ordered.map(i => `
     <th class="${i.isWinner ? "winner" : ""}">${esc(i.a.nume)}
-      <span class="sub">${i.score != null ? "Notă " + i.score.toFixed(2) + " / 5" : "Fără note"}</span>
+      <span class="sub">${i.score != null ? i.score.toFixed(2) + " / 5" : "Fără note"}</span>
       ${i.isWinner ? '<span class="badge">Câștigător</span>' : ""}
       ${i.isCheapest && !i.isWinner ? '<span class="badge cheap">Cel mai ieftin</span>' : ""}
     </th>`).join("")}</tr>`;
@@ -137,7 +148,7 @@ function row(label, ordered, fn, cls = "") {
 function renderCompare(ordered) {
   const el = document.getElementById("compare-wrap");
   if (!ordered.length) { el.innerHTML = emptyHtml(); return; }
-  el.innerHTML = `<div class="table-scroll"><table>
+  el.innerHTML = `${tableOpen(ordered)}
     <thead>${headRow(ordered)}</thead><tbody>
     ${row("Poziție", ordered, i => esc(i.a.pozitie) || "—")}
     ${row("Mp utili", ordered, i => fmtNum(num(i.a.mp)))}
@@ -145,41 +156,41 @@ function renderCompare(ordered) {
     ${row("Etaj", ordered, i => esc(i.a.etaj) || "—")}
     ${row("Parcare", ordered, i => i.a.parcare === "" || i.a.parcare == null ? "—" :
         i.a.parcare === "0" ? "Fără" : i.a.parcare + (i.a.parcare === "1" ? " loc" : " locuri"))}
-    ${CRITERIA.map(c => row("Notă " + c.label.toLowerCase() +
+    ${CRITERIA.map(c => row(c.label +
         ` (${Math.round(c.weight * 100)}%)`, ordered,
         i => i.a.note?.[c.key] ? i.a.note[c.key] + " / 5" : "—")).join("")}
-    ${row("Notă totală ponderată", ordered,
+    ${row("Notă totală", ordered,
         i => i.score != null ? i.score.toFixed(2) + " / 5" : "—", "total")}
-    ${row("Rată lunară (primii 5 ani)", ordered,
-        i => i.rata != null ? fmtNum(i.rata) + " €/lună" : "—")}
-    ${row("Diferență față de cel mai ieftin", ordered, i =>
+    ${row("Rată / lună", ordered,
+        i => i.rata != null ? fmtNum(i.rata) + " €" : "—")}
+    ${row("Diferență rată", ordered, i =>
         i.diff == null ? "—" : i.diff === 0
-          ? '<span class="diff-zero">cel mai ieftin</span>'
-          : `<span class="diff-pos">+${fmtNum(i.diff)} €/lună</span>`)}
+          ? '<span class="diff-zero">minim</span>'
+          : `<span class="diff-pos">+${fmtNum(i.diff)} €</span>`)}
     </tbody></table></div>`;
 }
 
 function renderFinance(ordered) {
   const el = document.getElementById("finance-wrap");
   if (!ordered.length) { el.innerHTML = emptyHtml(); return; }
-  el.innerHTML = `<div class="table-scroll"><table>
+  el.innerHTML = `${tableOpen(ordered)}
     <thead>${headRow(ordered)}</thead><tbody>
     ${row("Preț total", ordered, i => fmtEur(num(i.a.pret)))}
-    ${row("Avans din cont propriu", ordered, i => fmtEur(num(i.a.avansPropriu)))}
-    ${row("Avans din credit", ordered, i => fmtEur(num(i.a.avansCredit)))}
-    ${row("Sumă avans totală", ordered, i => fmtEur(avansTotal(i.a)), "total")}
-    ${row("Valoare credit ipotecar", ordered, i => fmtEur(num(i.a.credit)))}
-    ${row("Comision agenție", ordered, i => fmtEur(num(i.a.comision)))}
-    ${row("Necesar investiție", ordered, i => fmtEur(num(i.a.investitie)))}
+    ${row("Avans propriu", ordered, i => fmtEur(num(i.a.avansPropriu)))}
+    ${row("Avans credit", ordered, i => fmtEur(num(i.a.avansCredit)))}
+    ${row("Avans total", ordered, i => fmtEur(avansTotal(i.a)), "total")}
+    ${row("Credit ipotecar", ordered, i => fmtEur(num(i.a.credit)))}
+    ${row("Comision", ordered, i => fmtEur(num(i.a.comision)))}
+    ${row("Investiție", ordered, i => fmtEur(num(i.a.investitie)))}
     ${row("Dobândă", ordered, i => num(i.a.dobanda) != null ? fmtNum(num(i.a.dobanda)) + " %" : "—")}
-    ${row("Perioadă rambursare", ordered, i => num(i.a.perioada) != null ? fmtNum(num(i.a.perioada)) + " ani" : "—")}
-    ${row("Rată lunară (primii 5 ani)", ordered,
-        i => i.rata != null ? fmtNum(i.rata) + " €/lună" : "—")}
-    ${row("Diferență față de cel mai ieftin", ordered, i =>
+    ${row("Perioadă", ordered, i => num(i.a.perioada) != null ? fmtNum(num(i.a.perioada)) + " ani" : "—")}
+    ${row("Rată / lună", ordered,
+        i => i.rata != null ? fmtNum(i.rata) + " €" : "—")}
+    ${row("Diferență rată", ordered, i =>
         i.diff == null ? "—" : i.diff === 0
-          ? '<span class="diff-zero">cel mai ieftin</span>'
-          : `<span class="diff-pos">+${fmtNum(i.diff)} €/lună</span>`)}
-    ${row("Total de plătit (estimat)", ordered, i => fmtEur(totalDePlatit(i.a)), "total")}
+          ? '<span class="diff-zero">minim</span>'
+          : `<span class="diff-pos">+${fmtNum(i.diff)} €</span>`)}
+    ${row("Total estimat", ordered, i => fmtEur(totalDePlatit(i.a)), "total")}
     </tbody></table></div>
     <p class="hint">Total estimat = avans total + comision + investiție + rată × 12 × ani.
     Rata e cea estimată pentru primii 5 ani, deci totalul e orientativ.</p>`;
