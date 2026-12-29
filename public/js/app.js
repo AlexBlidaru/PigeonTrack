@@ -21,7 +21,60 @@ function load() {
     return Array.isArray(data) ? data : [];
   } catch { return []; }
 }
-function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(apartments)); }
+function saveLocal() { localStorage.setItem(STORAGE_KEY, JSON.stringify(apartments)); }
+
+/* Salvare online (Cloudflare D1 prin /api/compareit): serverul e sursa de
+   adevăr, localStorage rămâne cache/fallback offline. */
+let syncState = "loading"; // loading | saving | saved | error
+function setSync(state, text) {
+  syncState = state;
+  const el = document.getElementById("sync-status");
+  if (!el) return;
+  el.textContent = text;
+  el.className = "sync-status" + (state === "saved" ? " ok" : state === "error" ? " err" : "");
+}
+async function pushOnline() {
+  setSync("saving", "Se salvează online…");
+  try {
+    const res = await fetch("/api/compareit", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ apartments }),
+    });
+    if (!res.ok) throw new Error(res.status);
+    setSync("saved", "Salvat online ✓");
+    return true;
+  } catch {
+    setSync("error", "Nu s-a putut salva online — datele sunt păstrate pe acest dispozitiv.");
+    return false;
+  }
+}
+function save() { saveLocal(); pushOnline(); }
+
+async function loadOnline() {
+  try {
+    const res = await fetch("/api/compareit", { cache: "no-store" });
+    if (!res.ok) throw new Error(res.status);
+    const data = await res.json();
+    if (Array.isArray(data.apartments)) {
+      // Serverul are date: ele câștigă, identic pe orice dispozitiv.
+      apartments = data.apartments;
+      saveLocal();
+      render();
+      setSync("saved", "Salvat online ✓");
+    } else if (apartments.length) {
+      // Prima deschidere cu date doar locale: migrare automată, o singură dată.
+      await pushOnline();
+    } else {
+      setSync("saved", "Salvat online ✓");
+    }
+  } catch {
+    setSync("error", "Fără conexiune la salvarea online — vezi datele de pe acest dispozitiv.");
+  }
+}
+if (typeof document !== "undefined") document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && syncState !== "saving") loadOnline();
+});
 
 const num = v => {
   const n = parseFloat(String(v ?? "").replace(",", "."));
@@ -352,3 +405,4 @@ document.querySelectorAll(".bottom-nav button").forEach(b =>
 
 buildNoteFields();
 render();
+loadOnline();

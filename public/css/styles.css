@@ -124,3 +124,7 @@ input:focus,select:focus{outline:2px solid var(--accent);border-color:transparen
   thead th .sub{font-size:12px}
   .badge{font-size:11px;padding:2px 8px}
 }
+
+.sync-status{font-size:12px;margin-top:4px;color:var(--muted)}
+.sync-status.ok{color:var(--accent);font-weight:600}
+.sync-status.err{color:var(--danger);font-weight:600}

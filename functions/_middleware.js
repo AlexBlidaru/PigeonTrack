@@ -5,6 +5,7 @@ const PUBLIC_PATHS = new Set([
   "/api/auth/login",
   "/api/auth/bootstrap",
   "/api/auth/status",
+  "/api/compareit", // CompareIt: salvare online fara cont, la cererea proprietarului
 ]);
 
 export async function onRequest(context) {
